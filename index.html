@@ -1,0 +1,151 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>현장 강우량</title>
+<style>
+:root{color-scheme:light dark;--page:#f9f9f9;--surface:#fff;--ink:#191919;--ink2:#666;--grid:#e7e7e7;--axis:#c2c2c2;--bar:#257de0;--good:#0aac23;--crit:#dc3c3d}
+@media(prefers-color-scheme:dark){:root{--page:#0b0b0b;--surface:#191919;--ink:#efefef;--ink2:#9c9c9c;--grid:#303030;--axis:#474747;--bar:#338ced}}
+*{box-sizing:border-box}[hidden]{display:none!important}
+body{margin:0;background:var(--page);color:var(--ink);font:16px/1.5 "Malgun Gothic","Apple SD Gothic Neo",sans-serif}
+main{max-width:960px;margin:auto;padding:20px 16px}
+header{display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center;margin-bottom:16px}
+h1{font-size:22px;margin:0;flex:1 1 auto}h2{font-size:16px;margin:0}
+.card{background:var(--surface);border:1px solid var(--grid);border-radius:10px;padding:16px}
+.status{display:flex;align-items:center;gap:8px}.dot{width:10px;height:10px;border-radius:50%;background:var(--axis)}
+.ok .dot{background:var(--good)}.bad .dot{background:var(--crit)}
+.alert{border:2px solid var(--crit);margin-bottom:12px;font-weight:700}
+.kpis{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin-bottom:12px}
+.kpi span{display:block;color:var(--ink2);font-size:14px}.kpi b{font-size:30px;line-height:1.25}.kpi small{color:var(--ink2);font-size:14px;margin-left:3px}
+.bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:8px}.bar h2{flex:1 1 auto}
+button{font:inherit;min-height:40px;padding:4px 14px;border:1px solid var(--axis);border-radius:8px;background:var(--surface);color:var(--ink);cursor:pointer}
+button[aria-pressed=true]{border-color:var(--bar);box-shadow:inset 0 0 0 1px var(--bar);font-weight:700}
+#plot{position:relative}svg{display:block;width:100%;height:260px}
+svg text{fill:var(--ink2);font-size:12px}.hit:hover+rect,.hit:focus+rect{opacity:.75}.hit{outline:none}
+#tip{position:absolute;pointer-events:none;background:var(--ink);color:var(--surface);padding:4px 9px;border-radius:6px;font-size:13px;white-space:nowrap;transform:translate(-50%,-100%)}
+.note{color:var(--ink2);font-size:13px;margin:8px 0}table{border-collapse:collapse;width:100%}td,th{padding:4px 8px;border-bottom:1px solid var(--grid);text-align:right}td:first-child,th:first-child{text-align:left}
+form{max-width:360px;margin:12vh auto;display:grid;gap:12px}input{font:inherit;width:100%;padding:9px;border:1px solid var(--axis);border-radius:8px;background:var(--page);color:var(--ink)}
+@media(max-width:560px){.kpis{grid-template-columns:repeat(2,1fr)}.kpi b{font-size:26px}}
+</style>
+</head>
+<body>
+<main>
+  <form id="login" class="card" hidden>
+    <h1>현장 강우량</h1>
+    <label>이메일<input name="email" type="email" autocomplete="username" required></label>
+    <label>비밀번호<input name="password" type="password" autocomplete="current-password" required></label>
+    <button>로그인</button>
+    <div id="loginMsg" role="alert"></div>
+  </form>
+  <div id="app" hidden>
+    <header><h1>현장 강우량</h1><div id="status" class="status"><i class="dot"></i><span>불러오는 중</span></div><button id="logout">로그아웃</button></header>
+    <div id="alert" class="card alert" role="alert" hidden></div>
+    <div class="kpis" id="kpis"></div>
+    <section class="card">
+      <div class="bar"><h2 id="title"></h2>
+        <button data-unit="hour" aria-pressed="true">24시간</button><button data-unit="day" aria-pressed="false">30일</button></div>
+      <div id="plot"><svg role="img" aria-labelledby="title"></svg><div id="tip" hidden></div></div>
+      <p class="note">단위 mm. ‘–’ 표시는 그 시간에 수신된 기록이 없다는 뜻입니다.</p>
+      <details><summary>표로 보기</summary><table><thead><tr><th>시각</th><th>강우량(mm)</th></tr></thead><tbody id="rows"></tbody></table></details>
+    </section>
+  </div>
+</main>
+<script src="config.js"></script>
+<script>
+const $ = s => document.querySelector(s), cfg = window.RAIN_CONFIG || {}, demo = new URLSearchParams(location.search).has('demo');
+const KST = 9 * 3600e3, H = 3600e3, D = 24 * H, STALE_MIN = 10;
+let unit = 'hour', data = [], session = JSON.parse(localStorage.getItem('rain') || 'null');
+
+// KST 기준으로 시/일 시작 시각을 구합니다. 보는 기기의 시간대와 무관합니다.
+const floor = (t, s) => Math.floor((t + KST) / s) * s - KST;
+const kst = t => new Date(t + KST).toISOString();
+const label = t => unit === 'hour' ? kst(t).slice(11, 13) + '시' : +kst(t).slice(5, 7) + '/' + +kst(t).slice(8, 10);
+
+async function auth(grant, body) {
+  const r = await fetch(`${cfg.url}/auth/v1/token?grant_type=${grant}`, { method: 'POST', headers: { apikey: cfg.key, 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+  if (!r.ok) { const e = new Error('auth'); e.status = r.status; throw e; }
+  const j = await r.json();
+  session = { access: j.access_token, refresh: j.refresh_token, exp: Date.now() + j.expires_in * 1000 };
+  localStorage.setItem('rain', JSON.stringify(session));
+}
+function signOut() { session = null; localStorage.removeItem('rain'); $('#app').hidden = true; $('#login').hidden = false; }
+async function api(path, body) {
+  if (Date.now() > session.exp - 60e3) {
+    try { await auth('refresh_token', { refresh_token: session.refresh }); }
+    catch (e) { if (e.status >= 400 && e.status < 500 && e.status !== 429) signOut(); throw e; }
+  }
+  const r = await fetch(`${cfg.url}/rest/v1/${path}`, { method: body ? 'POST' : 'GET', headers: { apikey: cfg.key, Authorization: `Bearer ${session.access}`, 'Content-Type': 'application/json' }, body: body && JSON.stringify(body) });
+  if (r.status === 401) signOut();
+  if (!r.ok) throw new Error('HTTP ' + r.status);
+  return r.json();
+}
+function demoData(from, step, n) {
+  const series = Array.from({ length: n }, (_, i) => ({ bucket: new Date(from + i * step).toISOString(), mm: i % 7 === 3 ? 4.5 : i % 5 === 0 ? 1.5 : 0, samples: 60 })).filter((_, i) => i !== 8);
+  return [[{ ts: new Date().toISOString(), interval_mm: 0.5, hour_mm: 1.5, today_mm: 7.5, week_mm: 35.5, month_mm: 82.5, year_mm: 912.5 }], series];
+}
+let seq = 0;
+async function refresh() {
+  if (!session && !demo) return;
+  const my = ++seq, step = unit === 'hour' ? H : D, n = unit === 'hour' ? 24 : 30, from = floor(Date.now(), step) - (n - 1) * step;
+  try {
+    const [last, series] = demo ? demoData(from, step, n) : await Promise.all([
+      api('rain_readings?select=*&order=ts.desc&limit=1'), api('rpc/rain_buckets', { p_unit: unit, p_from: new Date(from).toISOString() })]);
+    if (my !== seq) return;
+    const map = new Map(series.map(x => [Date.parse(x.bucket), +x.mm]));
+    data = Array.from({ length: n }, (_, i) => ({ t: from + i * step, mm: map.has(from + i * step) ? map.get(from + i * step) : null }));
+    show(last[0]); draw();
+  } catch (e) { if (my === seq && (session || demo)) status(false, '서버 연결 실패', '서버에 연결하지 못했습니다. 화면의 값은 최신이 아닐 수 있습니다.'); }
+}
+function status(ok, text, alert) {
+  $('#status').className = 'status ' + (ok ? 'ok' : 'bad'); $('#status span').textContent = text;
+  $('#alert').hidden = !alert; $('#alert').textContent = alert ? '⚠ ' + alert : '';
+}
+function show(r) {
+  if (!r) return status(false, '기록 없음', '아직 받은 기록이 없거나 이 계정에 조회 권한이 없습니다.');
+  const t = Date.parse(r.ts), age = Math.floor((Date.now() - t) / 60e3), at = kst(t).slice(0, 16).replace('T', ' ');
+  const stale = age >= STALE_MIN;
+  status(!stale, (demo ? '예시 데이터 · ' : '') + `마지막 수신 ${at}`, stale && `${age < 120 ? age + '분' : Math.floor(age / 60) + '시간'} 동안 새 기록이 없습니다. 노트북과 우량계 프로그램을 확인하세요.`);
+  const items = [[+r.interval_mm > 0 ? '최근 1분 (비 옴)' : '최근 1분', r.interval_mm], ['시간 강우량', r.hour_mm], ['금일', r.today_mm], ['주간', r.week_mm], ['월간', r.month_mm], ['연간', r.year_mm]];
+  $('#kpis').innerHTML = items.map(([k, v]) => `<div class="card kpi"><span>${k}</span><b>${(+v).toFixed(1)}</b><small>mm</small></div>`).join('');
+}
+function draw() {
+  const svg = $('#plot svg'), W = svg.clientWidth || 600, Hh = 260, L = 34, R = 6, T = 22, B = 26, n = data.length;
+  const peak = Math.max(0, ...data.map(d => d.mm || 0)), raw = Math.max(peak, 2) / 4;
+  const mag = 10 ** Math.floor(Math.log10(raw)), tick = [1, 2, 5, 10].find(k => k * mag >= raw) * mag, max = tick * 4;
+  const y = v => Hh - B - v / max * (Hh - T - B), bw = (W - L - R) / n, w = Math.min(24, bw - 2), base = y(0);
+  $('#title').textContent = `${unit === 'hour' ? '최근 24시간 시간별' : '최근 30일 일별'} 강우량 · 합계 ${data.reduce((a, d) => a + (d.mm || 0), 0).toFixed(1)}mm`;
+  let s = '';
+  for (let i = 0; i <= 4; i++) s += `<line x1="${L}" x2="${W - R}" y1="${y(i * tick)}" y2="${y(i * tick)}" stroke="var(--${i ? 'grid' : 'axis'})"/><text x="${L - 6}" y="${y(i * tick) + 4}" text-anchor="end">${+(i * tick).toFixed(2)}</text>`;
+  const every = Math.ceil(44 / bw), top = peak > 0 ? data.findIndex(d => d.mm === peak) : -1;
+  data.forEach((d, i) => {
+    const x = L + i * bw, cx = x + bw / 2;
+    if ((n - 1 - i) % every === 0) s += `<text x="${Math.min(cx, W - R - 12)}" y="${Hh - 8}" text-anchor="middle">${label(d.t)}</text>`;
+    s += `<rect class="hit" tabindex="0" data-i="${i}" x="${x}" y="${T}" width="${bw}" height="${base - T}" fill="transparent" aria-label="${label(d.t)} ${d.mm === null ? '기록 없음' : d.mm.toFixed(1) + 'mm'}"/>`;
+    if (d.mm > 0) { const r = Math.min(4, w / 2, base - y(d.mm)), a = cx - w / 2, t = y(d.mm); s += `<path pointer-events="none" fill="var(--bar)" d="M${a} ${base}V${t + r}q0 ${-r} ${r} ${-r}H${a + w - r}q${r} 0 ${r} ${r}V${base}Z"/>`; }
+    if (d.mm === null) s += `<text x="${cx}" y="${base - 4}" text-anchor="middle" pointer-events="none">–</text>`;
+    if (i === top) s += `<text x="${cx}" y="${y(d.mm) - 6}" text-anchor="middle" pointer-events="none" style="fill:var(--ink)">${d.mm.toFixed(1)}</text>`;
+  });
+  svg.setAttribute('viewBox', `0 0 ${W} ${Hh}`); svg.innerHTML = s; $('#tip').hidden = true;
+  svg.querySelectorAll('.hit').forEach(el => {
+    const on = () => { const d = data[el.dataset.i], tip = $('#tip'); tip.textContent = `${label(d.t)} · ${d.mm === null ? '기록 없음' : d.mm.toFixed(1) + 'mm'}`; tip.hidden = false; const half = tip.offsetWidth / 2; tip.style.left = Math.max(half, Math.min(W - half, L + (+el.dataset.i + .5) * bw)) + 'px'; tip.style.top = Math.max(30, y(d.mm || 0) - 8) + 'px'; };
+    const off = () => { $('#tip').hidden = true; };
+    el.onpointerenter = el.onfocus = on; el.onpointerleave = el.onblur = off;
+  });
+  $('#rows').innerHTML = data.slice().reverse().map(d => `<tr><td>${kst(d.t).slice(5, unit === 'hour' ? 16 : 10).replace('T', ' ')}</td><td>${d.mm === null ? '–' : d.mm.toFixed(1)}</td></tr>`).join('');
+}
+$('#login').onsubmit = async e => {
+  e.preventDefault(); const f = e.target; $('#loginMsg').textContent = '';
+  try { await auth('password', { email: f.email.value, password: f.password.value }); f.reset(); start(); }
+  catch (x) { $('#loginMsg').textContent = x.status === 400 ? '이메일 또는 비밀번호가 맞지 않습니다.' : '서버에 연결하지 못했습니다.'; }
+};
+$('#logout').onclick = signOut;
+document.querySelectorAll('[data-unit]').forEach(b => b.onclick = () => { unit = b.dataset.unit; document.querySelectorAll('[data-unit]').forEach(x => x.setAttribute('aria-pressed', x === b)); refresh(); });
+function start() { $('#login').hidden = !!(session || demo); $('#app').hidden = !(session || demo); refresh(); }
+addEventListener('resize', () => data.length && draw());
+document.addEventListener('visibilitychange', () => document.hidden || refresh());
+setInterval(refresh, 30e3); start();
+</script>
+</body>
+</html>
