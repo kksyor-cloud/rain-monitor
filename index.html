@@ -41,7 +41,7 @@ form{max-width:360px;margin:12vh auto;display:grid;gap:12px}input{font:inherit;w
         <span id="dates"><button id="prev" aria-label="전날">◀</button><input id="date" type="date" aria-label="날짜" min="2026-07-06"><button id="next" aria-label="다음날">▶</button></span>
         <button data-unit="hour" aria-pressed="true">시간별</button><button data-unit="day" aria-pressed="false">30일</button></div>
       <div id="plot"><svg role="img" aria-labelledby="title"></svg><div id="tip" hidden></div></div>
-      <p class="note">가로축은 시각(시), 단위는 mm입니다. ‘–’ 표시는 그 시간에 수신된 기록이 없다는 뜻입니다.</p>
+      <p class="note"><span id="axisNote">가로축은 시각(시), 단위는 mm입니다.</span> ‘–’ 표시는 그 시간에 수신된 기록이 없다는 뜻입니다.</p>
     </section>
     <div class="kpis" id="kpis"></div>
     <section class="card">
@@ -100,31 +100,64 @@ function show(r) {
   const items = [['현재 시간 강우량', r.hour_mm], ['금일', r.today_mm], [+r.interval_mm > 0 ? '최근 1분 (비 옴)' : '최근 1분', r.interval_mm], ['주간', r.week_mm], ['월간', r.month_mm], ['연간', r.year_mm]];
   $('#kpis').innerHTML = items.map(([k, v]) => `<div class="card kpi"><span>${k}</span><b>${(+v).toFixed(1)}</b><small>mm</small></div>`).join('');
 }
+function axis(peak) {
+  const raw = Math.max(peak, 2) / 4, mag = 10 ** Math.floor(Math.log10(raw)), tick = [1, 2, 5, 10].find(k => k * mag >= raw) * mag;
+  return [tick, tick * 4];
+}
+const fmt = v => v.toFixed(1);
 function draw() {
-  const svg = $('#plot svg'), W = svg.clientWidth || 600, Hh = 260, L = 34, R = 6, T = 22, B = 26, n = data.length;
-  const peak = Math.max(0, ...data.map(d => d.mm || 0)), raw = Math.max(peak, 2) / 4;
-  const mag = 10 ** Math.floor(Math.log10(raw)), tick = [1, 2, 5, 10].find(k => k * mag >= raw) * mag, max = tick * 4;
+  const svg = $('#plot svg'), box = $('#plot').clientWidth || 600, n = data.length, narrow = unit === 'hour' && box < 560;
+  const peak = Math.max(0, ...data.map(d => d.mm || 0)), [tick, max] = axis(peak);
+  $('#title').textContent = `${unit === 'hour' ? kst(data[0].t).slice(0, 10) + ' 시간별' : '최근 30일 일별'} 강우량 · 합계 ${fmt(data.reduce((a, d) => a + (d.mm || 0), 0))}mm`;
+  $('#tip').hidden = true;
+  $('#axisNote').textContent = narrow ? '왼쪽은 시각(시), 막대 끝 숫자는 강우량(mm)입니다.' : unit === 'hour' ? '가로축은 시각(시), 단위는 mm입니다.' : '가로축은 날짜, 단위는 mm입니다.';
+  if (narrow) return drawRows(svg, box, peak, tick, max);
+  const L = 34, R = 6, T = 22, B = 26, Hh = 260, W = box;
   const y = v => Hh - B - v / max * (Hh - T - B), bw = (W - L - R) / n, w = Math.min(24, bw - 2), base = y(0);
-  $('#title').textContent = `${unit === 'hour' ? kst(data[0].t).slice(0, 10) + ' 시간별' : '최근 30일 일별'} 강우량 · 합계 ${data.reduce((a, d) => a + (d.mm || 0), 0).toFixed(1)}mm`;
   let s = '';
   for (let i = 0; i <= 4; i++) s += `<line x1="${L}" x2="${W - R}" y1="${y(i * tick)}" y2="${y(i * tick)}" stroke="var(--${i ? 'grid' : 'axis'})"/><text x="${L - 6}" y="${y(i * tick) + 4}" text-anchor="end">${+(i * tick).toFixed(2)}</text>`;
-  const every = unit === 'hour' ? 1 : Math.ceil(44 / bw), stagger = unit === 'hour' && bw < 18, top = peak > 0 ? data.findIndex(d => d.mm === peak) : -1;
+  const every = unit === 'hour' ? 1 : Math.ceil(44 / bw), stagger = unit === 'hour' && bw < 18, vsize = bw < 26 ? 10 : 12;
   data.forEach((d, i) => {
     const x = L + i * bw, cx = x + bw / 2;
     if ((unit === 'hour' ? i : n - 1 - i) % every === 0) s += unit === 'hour'
       ? `<text x="${cx}" y="${stagger ? Hh - (i % 2 ? 2 : 13) : Hh - 8}" text-anchor="middle">${+kst(d.t).slice(11, 13)}${bw >= 34 ? '시' : ''}</text>`
       : `<text x="${Math.min(cx, W - R - 12)}" y="${Hh - 8}" text-anchor="middle">${label(d.t)}</text>`;
-    s += `<rect class="hit" tabindex="0" data-i="${i}" x="${x}" y="${T}" width="${bw}" height="${base - T}" fill="transparent" aria-label="${span(d.t)} ${d.mm === null ? '기록 없음' : d.mm.toFixed(1) + 'mm'}"/>`;
-    if (d.mm > 0) { const r = Math.min(4, w / 2, base - y(d.mm)), a = cx - w / 2, t = y(d.mm); s += `<path pointer-events="none" fill="var(--bar)" d="M${a} ${base}V${t + r}q0 ${-r} ${r} ${-r}H${a + w - r}q${r} 0 ${r} ${r}V${base}Z"/>`; }
+    s += `<rect class="hit" tabindex="0" data-i="${i}" x="${x}" y="${T}" width="${bw}" height="${base - T}" fill="transparent" aria-label="${span(d.t)} ${d.mm === null ? '기록 없음' : fmt(d.mm) + 'mm'}"/>`;
+    if (d.mm > 0) {
+      const r = Math.min(4, w / 2, base - y(d.mm)), a = cx - w / 2, t = y(d.mm);
+      s += `<path pointer-events="none" fill="var(--bar)" d="M${a} ${base}V${t + r}q0 ${-r} ${r} ${-r}H${a + w - r}q${r} 0 ${r} ${r}V${base}Z"/>`;
+      s += `<text x="${cx}" y="${t - 5}" text-anchor="middle" pointer-events="none" style="fill:var(--ink);font-size:${vsize}px;font-weight:700">${fmt(d.mm)}</text>`;
+    }
     if (d.mm === null && !pending(d.t)) s += `<text x="${cx}" y="${base - 4}" text-anchor="middle" pointer-events="none">–</text>`;
-    if (i === top) s += `<text x="${cx}" y="${y(d.mm) - 6}" text-anchor="middle" pointer-events="none" style="fill:var(--ink)">${d.mm.toFixed(1)}</text>`;
   });
-  svg.setAttribute('viewBox', `0 0 ${W} ${Hh}`); svg.innerHTML = s; $('#tip').hidden = true;
+  svg.style.width = W + 'px'; svg.style.height = Hh + 'px';
+  svg.setAttribute('viewBox', `0 0 ${W} ${Hh}`); svg.innerHTML = s;
   svg.querySelectorAll('.hit').forEach(el => {
-    const on = () => { const d = data[el.dataset.i], tip = $('#tip'); tip.textContent = `${span(d.t)} · ${d.mm === null ? '기록 없음' : d.mm.toFixed(1) + 'mm'}`; tip.hidden = false; const half = tip.offsetWidth / 2; tip.style.left = Math.max(half, Math.min(W - half, L + (+el.dataset.i + .5) * bw)) + 'px'; tip.style.top = Math.max(30, y(d.mm || 0) - 8) + 'px'; };
+    const on = () => { const d = data[el.dataset.i], tip = $('#tip'); tip.textContent = `${span(d.t)} · ${d.mm === null ? '기록 없음' : fmt(d.mm) + 'mm'}`; tip.hidden = false; const half = tip.offsetWidth / 2; tip.style.left = Math.max(half, Math.min(W - half, L + (+el.dataset.i + .5) * bw)) + 'px'; tip.style.top = Math.max(30, y(d.mm || 0) - 8) + 'px'; };
     const off = () => { $('#tip').hidden = true; };
     el.onpointerenter = el.onfocus = on; el.onpointerleave = el.onblur = off;
   });
+  rows();
+}
+// 폰 세로 화면: 시간을 세로로 늘어놓고 막대를 가로로 그립니다. 시각은 왼쪽, 수치는 막대 오른쪽 끝.
+function drawRows(svg, W, peak, tick, max) {
+  const L = 40, VR = 40, T = 20, rh = 22, n = data.length, Hh = T + n * rh + 4;
+  const x = v => L + v / max * (W - L - VR);
+  let s = '';
+  for (let i = 0; i <= 4; i++) s += `<line x1="${x(i * tick)}" x2="${x(i * tick)}" y1="${T - 4}" y2="${Hh}" stroke="var(--${i ? 'grid' : 'axis'})"/><text x="${x(i * tick)}" y="${T - 8}" text-anchor="middle">${+(i * tick).toFixed(2)}</text>`;
+  data.forEach((d, i) => {
+    const top = T + i * rh, mid = top + rh / 2;
+    s += `<text x="${L - 8}" y="${mid + 4}" text-anchor="end">${+kst(d.t).slice(11, 13)}시</text>`;
+    if (d.mm > 0) {
+      const e = x(d.mm), h = 14, r = Math.min(4, (e - L) / 2);
+      s += `<path fill="var(--bar)" d="M${L} ${mid - h / 2}H${e - r}q${r} 0 ${r} ${r}V${mid + h / 2 - r}q0 ${r} ${-r} ${r}H${L}Z"/><text x="${e + 5}" y="${mid + 4}" style="fill:var(--ink);font-size:13px;font-weight:700">${fmt(d.mm)}</text>`;
+    } else if (d.mm === null && !pending(d.t)) s += `<text x="${L + 6}" y="${mid + 4}">–</text>`;
+  });
+  svg.style.width = W + 'px'; svg.style.height = Hh + 'px';
+  svg.setAttribute('viewBox', `0 0 ${W} ${Hh}`); svg.innerHTML = s;
+  rows();
+}
+function rows() {
   let acc = 0; $('#colTime').textContent = unit === 'hour' ? '시간' : '날짜';
   const rows = data.filter(d => !pending(d.t)).map(d => `<tr class="${d.mm > 0 ? 'rain' : ''}"><td>${span(d.t)}</td><td>${d.mm === null ? '–' : d.mm.toFixed(1)}</td><td>${(acc += d.mm || 0).toFixed(1)}</td></tr>`);
   $('#rows').innerHTML = (unit === 'hour' ? rows : rows.reverse()).join('');
@@ -137,6 +170,7 @@ $('#next').onclick = () => setDay((day ?? floor(Date.now(), D)) + D);
 $('#date').onchange = e => setDay(Date.parse(e.target.value + 'T00:00:00+09:00'));
 
 addEventListener('resize', () => data.length && draw());
+
 document.addEventListener('visibilitychange', () => document.hidden || refresh());
 setInterval(refresh, 30e3); refresh();
 </script>
