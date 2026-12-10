@@ -33,15 +33,8 @@ form{max-width:360px;margin:12vh auto;display:grid;gap:12px}input{font:inherit;w
 </head>
 <body>
 <main>
-  <form id="login" class="card" hidden>
-    <h1>현장 강우량</h1>
-    <label>이메일<input name="email" type="email" autocomplete="username" required></label>
-    <label>비밀번호<input name="password" type="password" autocomplete="current-password" required></label>
-    <button>로그인</button>
-    <div id="loginMsg" role="alert"></div>
-  </form>
-  <div id="app" hidden>
-    <header><h1>현장 강우량</h1><div id="status" class="status"><i class="dot"></i><span>불러오는 중</span></div><button id="logout">로그아웃</button></header>
+  <div id="app">
+    <header><h1>현장 강우량</h1><div id="status" class="status"><i class="dot"></i><span>불러오는 중</span></div></header>
     <div id="alert" class="card alert" role="alert" hidden></div>
     <div class="kpis" id="kpis"></div>
     <section class="card">
@@ -58,7 +51,8 @@ form{max-width:360px;margin:12vh auto;display:grid;gap:12px}input{font:inherit;w
 <script>
 const $ = s => document.querySelector(s), cfg = window.RAIN_CONFIG || {}, demo = new URLSearchParams(location.search).has('demo');
 const KST = 9 * 3600e3, H = 3600e3, D = 24 * H, STALE_MIN = 10;
-let unit = 'hour', day = null, data = [], session = JSON.parse(localStorage.getItem('rain') || 'null');
+let unit = 'hour', day = null, data = [];
+localStorage.removeItem('rain'); // 예전 로그인 정보 정리
 
 // KST 기준으로 시/일 시작 시각을 구합니다. 보는 기기의 시간대와 무관합니다.
 const floor = (t, s) => Math.floor((t + KST) / s) * s - KST;
@@ -68,21 +62,9 @@ const label = t => unit === 'hour' ? kst(t).slice(11, 13) + '시' : +kst(t).slic
 const span = t => unit === 'hour' ? `${+kst(t).slice(11, 13)}~${+kst(t).slice(11, 13) + 1}시` : label(t);
 const pending = t => t > Date.now() - 120e3; // 아직 오지 않은 시간
 
-async function auth(grant, body) {
-  const r = await fetch(`${cfg.url}/auth/v1/token?grant_type=${grant}`, { method: 'POST', headers: { apikey: cfg.key, 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
-  if (!r.ok) { const e = new Error('auth'); e.status = r.status; throw e; }
-  const j = await r.json();
-  session = { access: j.access_token, refresh: j.refresh_token, exp: Date.now() + j.expires_in * 1000 };
-  localStorage.setItem('rain', JSON.stringify(session));
-}
-function signOut() { session = null; localStorage.removeItem('rain'); $('#app').hidden = true; $('#login').hidden = false; }
 async function api(path, body) {
-  if (Date.now() > session.exp - 60e3) {
-    try { await auth('refresh_token', { refresh_token: session.refresh }); }
-    catch (e) { if (e.status >= 400 && e.status < 500 && e.status !== 429) signOut(); throw e; }
-  }
-  const r = await fetch(`${cfg.url}/rest/v1/${path}`, { method: body ? 'POST' : 'GET', headers: { apikey: cfg.key, Authorization: `Bearer ${session.access}`, 'Content-Type': 'application/json' }, body: body && JSON.stringify(body) });
-  if (r.status === 401) signOut();
+  const r = await fetch(`${cfg.url}/rest/v1/${path}`, { method: body ? 'POST' : 'GET', headers: { apikey: cfg.key, 'Content-Type': 'application/json' }, body: body && JSON.stringify(body) });
+
   if (!r.ok) throw new Error('HTTP ' + r.status);
   return r.json();
 }
@@ -92,7 +74,7 @@ function demoData(from, step, n) {
 }
 let seq = 0;
 async function refresh() {
-  if (!session && !demo) return;
+
   const my = ++seq, step = unit === 'hour' ? H : D, n = unit === 'hour' ? 24 : 30, today = floor(Date.now(), D), from = unit === 'hour' ? day ?? today : today - 29 * D;
   $('#dates').hidden = unit !== 'hour'; $('#date').max = kst(today).slice(0, 10); $('#date').value = kst(day ?? today).slice(0, 10); $('#next').disabled = (day ?? today) >= today; $('#prev').disabled = $('#date').value <= $('#date').min;
   try {
@@ -102,14 +84,14 @@ async function refresh() {
     const map = new Map(series.map(x => [Date.parse(x.bucket), +x.mm]));
     data = Array.from({ length: n }, (_, i) => ({ t: from + i * step, mm: pending(from + i * step) ? null : map.get(from + i * step) ?? null }));
     show(last[0]); draw();
-  } catch (e) { if (my === seq && (session || demo)) status(false, '서버 연결 실패', '서버에 연결하지 못했습니다. 화면의 값은 최신이 아닐 수 있습니다.'); }
+  } catch (e) { if (my === seq) status(false, '서버 연결 실패', '서버에 연결하지 못했습니다. 화면의 값은 최신이 아닐 수 있습니다.'); }
 }
 function status(ok, text, alert) {
   $('#status').className = 'status ' + (ok ? 'ok' : 'bad'); $('#status span').textContent = text;
   $('#alert').hidden = !alert; $('#alert').textContent = alert ? '⚠ ' + alert : '';
 }
 function show(r) {
-  if (!r) return status(false, '기록 없음', '아직 받은 기록이 없거나 이 계정에 조회 권한이 없습니다.');
+  if (!r) return status(false, '기록 없음', '아직 받은 기록이 없습니다.');
   const t = Date.parse(r.ts), age = Math.floor((Date.now() - t) / 60e3), at = kst(t).slice(0, 16).replace('T', ' ');
   const stale = age >= STALE_MIN;
   status(!stale, (demo ? '예시 데이터 · ' : '') + `마지막 수신 ${at}`, stale && `${age < 120 ? age + '분' : Math.floor(age / 60) + '시간'} 동안 새 기록이 없습니다. 노트북과 우량계 프로그램을 확인하세요.`);
@@ -143,21 +125,16 @@ function draw() {
   const rows = data.filter(d => !pending(d.t)).map(d => `<tr class="${d.mm > 0 ? 'rain' : ''}"><td>${span(d.t)}</td><td>${d.mm === null ? '–' : d.mm.toFixed(1)}</td><td>${(acc += d.mm || 0).toFixed(1)}</td></tr>`);
   $('#rows').innerHTML = (unit === 'hour' ? rows : rows.reverse()).join('');
 }
-$('#login').onsubmit = async e => {
-  e.preventDefault(); const f = e.target; $('#loginMsg').textContent = '';
-  try { await auth('password', { email: f.email.value, password: f.password.value }); f.reset(); start(); }
-  catch (x) { $('#loginMsg').textContent = x.status === 400 ? '이메일 또는 비밀번호가 맞지 않습니다.' : '서버에 연결하지 못했습니다.'; }
-};
-$('#logout').onclick = signOut;
+
 document.querySelectorAll('[data-unit]').forEach(b => b.onclick = () => { unit = b.dataset.unit; document.querySelectorAll('[data-unit]').forEach(x => x.setAttribute('aria-pressed', x === b)); refresh(); });
 const setDay = t => { const today = floor(Date.now(), D); day = t >= today || Number.isNaN(t) ? null : t; refresh(); };
 $('#prev').onclick = () => setDay((day ?? floor(Date.now(), D)) - D);
 $('#next').onclick = () => setDay((day ?? floor(Date.now(), D)) + D);
 $('#date').onchange = e => setDay(Date.parse(e.target.value + 'T00:00:00+09:00'));
-function start() { $('#login').hidden = !!(session || demo); $('#app').hidden = !(session || demo); refresh(); }
+
 addEventListener('resize', () => data.length && draw());
 document.addEventListener('visibilitychange', () => document.hidden || refresh());
-setInterval(refresh, 30e3); start();
+setInterval(refresh, 30e3); refresh();
 </script>
 </body>
 </html>
