@@ -22,7 +22,7 @@ h1{font-size:22px;margin:0;flex:1 1 auto}h2{font-size:16px;margin:0}
 .bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:8px}.bar h2{flex:1 1 auto}
 button{font:inherit;min-height:40px;padding:4px 14px;border:1px solid var(--axis);border-radius:8px;background:var(--surface);color:var(--ink);cursor:pointer}
 button[aria-pressed=true]{border-color:var(--bar);box-shadow:inset 0 0 0 1px var(--bar);font-weight:700}
-#plot{position:relative}#plot.scroll{overflow-x:auto}svg{display:block;width:100%;height:260px}
+#plot{position:relative}svg{display:block;width:100%;height:260px}
 svg text{fill:var(--ink2);font-size:12px}.hit:hover+rect,.hit:focus+rect{opacity:.75}.hit{outline:none}
 #tip{position:absolute;pointer-events:none;background:var(--ink);color:var(--surface);padding:4px 9px;border-radius:6px;font-size:13px;white-space:nowrap;transform:translate(-50%,-100%)}
 .note{color:var(--ink2);font-size:13px;margin:8px 0}table{border-collapse:collapse;width:100%}td,th{padding:4px 8px;border-bottom:1px solid var(--grid);text-align:right}td:first-child,th:first-child{text-align:left}
@@ -41,7 +41,7 @@ form{max-width:360px;margin:12vh auto;display:grid;gap:12px}input{font:inherit;w
         <span id="dates"><button id="prev" aria-label="전날">◀</button><input id="date" type="date" aria-label="날짜" min="2026-07-06"><button id="next" aria-label="다음날">▶</button></span>
         <button data-unit="hour" aria-pressed="true">시간별</button><button data-unit="day" aria-pressed="false">30일</button></div>
       <div id="plot"><svg role="img" aria-labelledby="title"></svg><div id="tip" hidden></div></div>
-      <p class="note">가로축은 시각(시), 단위는 mm입니다. ‘–’ 표시는 그 시간에 수신된 기록이 없다는 뜻입니다.</p>
+      <p class="note"><span id="axisNote">가로축은 시각(시), 단위는 mm입니다.</span> ‘–’ 표시는 그 시간에 수신된 기록이 없다는 뜻입니다.</p>
     </section>
     <div class="kpis" id="kpis"></div>
     <section class="card">
@@ -100,7 +100,6 @@ function show(r) {
   const items = [['현재 시간 강우량', r.hour_mm], ['금일', r.today_mm], [+r.interval_mm > 0 ? '최근 1분 (비 옴)' : '최근 1분', r.interval_mm], ['주간', r.week_mm], ['월간', r.month_mm], ['연간', r.year_mm]];
   $('#kpis').innerHTML = items.map(([k, v]) => `<div class="card kpi"><span>${k}</span><b>${(+v).toFixed(1)}</b><small>mm</small></div>`).join('');
 }
-const mobile = new URLSearchParams(location.search).get('m') || 'bars'; // 폰 배치 시안: bars(가로 막대) | scroll(옆으로 넘기기)
 function axis(peak) {
   const raw = Math.max(peak, 2) / 4, mag = 10 ** Math.floor(Math.log10(raw)), tick = [1, 2, 5, 10].find(k => k * mag >= raw) * mag;
   return [tick, tick * 4];
@@ -110,10 +109,10 @@ function draw() {
   const svg = $('#plot svg'), box = $('#plot').clientWidth || 600, n = data.length, narrow = unit === 'hour' && box < 560;
   const peak = Math.max(0, ...data.map(d => d.mm || 0)), [tick, max] = axis(peak);
   $('#title').textContent = `${unit === 'hour' ? kst(data[0].t).slice(0, 10) + ' 시간별' : '최근 30일 일별'} 강우량 · 합계 ${fmt(data.reduce((a, d) => a + (d.mm || 0), 0))}mm`;
-  $('#plot').classList.toggle('scroll', narrow && mobile === 'scroll');
   $('#tip').hidden = true;
-  if (narrow && mobile === 'bars') return drawRows(svg, box, peak, tick, max);
-  const L = 34, R = 6, T = 22, B = 26, Hh = 260, W = narrow ? Math.max(box, L + R + n * 34) : box;
+  $('#axisNote').textContent = narrow ? '왼쪽은 시각(시), 막대 끝 숫자는 강우량(mm)입니다.' : unit === 'hour' ? '가로축은 시각(시), 단위는 mm입니다.' : '가로축은 날짜, 단위는 mm입니다.';
+  if (narrow) return drawRows(svg, box, peak, tick, max);
+  const L = 34, R = 6, T = 22, B = 26, Hh = 260, W = box;
   const y = v => Hh - B - v / max * (Hh - T - B), bw = (W - L - R) / n, w = Math.min(24, bw - 2), base = y(0);
   let s = '';
   for (let i = 0; i <= 4; i++) s += `<line x1="${L}" x2="${W - R}" y1="${y(i * tick)}" y2="${y(i * tick)}" stroke="var(--${i ? 'grid' : 'axis'})"/><text x="${L - 6}" y="${y(i * tick) + 4}" text-anchor="end">${+(i * tick).toFixed(2)}</text>`;
@@ -140,7 +139,7 @@ function draw() {
   });
   rows();
 }
-// 폰: 시간을 세로로 늘어놓고 막대를 가로로 그립니다. 시각은 왼쪽, 수치는 막대 오른쪽 끝.
+// 폰 세로 화면: 시간을 세로로 늘어놓고 막대를 가로로 그립니다. 시각은 왼쪽, 수치는 막대 오른쪽 끝.
 function drawRows(svg, W, peak, tick, max) {
   const L = 40, VR = 40, T = 20, rh = 22, n = data.length, Hh = T + n * rh + 4;
   const x = v => L + v / max * (W - L - VR);
