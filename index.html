@@ -17,7 +17,7 @@ h1{font-size:22px;margin:0;flex:1 1 auto}h2{font-size:16px;margin:0}
 .status{display:flex;align-items:center;gap:8px}.dot{width:10px;height:10px;border-radius:50%;background:var(--axis)}
 .ok .dot{background:var(--good)}.bad .dot{background:var(--crit)}
 .alert{border:2px solid var(--crit);margin-bottom:12px;font-weight:700}
-.kpis{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin-bottom:12px}
+.chart{margin-bottom:12px}.kpis{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin-bottom:12px}
 .kpi span{display:block;color:var(--ink2);font-size:14px}.kpi b{font-size:30px;line-height:1.25}.kpi small{color:var(--ink2);font-size:14px;margin-left:3px}
 .bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:8px}.bar h2{flex:1 1 auto}
 button{font:inherit;min-height:40px;padding:4px 14px;border:1px solid var(--axis);border-radius:8px;background:var(--surface);color:var(--ink);cursor:pointer}
@@ -36,13 +36,15 @@ form{max-width:360px;margin:12vh auto;display:grid;gap:12px}input{font:inherit;w
   <div id="app">
     <header><h1>현장 강우량</h1><div id="status" class="status"><i class="dot"></i><span>불러오는 중</span></div></header>
     <div id="alert" class="card alert" role="alert" hidden></div>
-    <div class="kpis" id="kpis"></div>
-    <section class="card">
+    <section class="card chart">
       <div class="bar"><h2 id="title"></h2>
         <span id="dates"><button id="prev" aria-label="전날">◀</button><input id="date" type="date" aria-label="날짜" min="2026-07-06"><button id="next" aria-label="다음날">▶</button></span>
         <button data-unit="hour" aria-pressed="true">시간별</button><button data-unit="day" aria-pressed="false">30일</button></div>
       <div id="plot"><svg role="img" aria-labelledby="title"></svg><div id="tip" hidden></div></div>
-      <p class="note">단위 mm. ‘–’ 표시는 그 시간에 수신된 기록이 없다는 뜻입니다.</p>
+      <p class="note">가로축은 시각(시), 단위는 mm입니다. ‘–’ 표시는 그 시간에 수신된 기록이 없다는 뜻입니다.</p>
+    </section>
+    <div class="kpis" id="kpis"></div>
+    <section class="card">
       <table><thead><tr><th id="colTime">시간</th><th>강우량(mm)</th><th>누적(mm)</th></tr></thead><tbody id="rows"></tbody></table>
     </section>
   </div>
@@ -106,10 +108,12 @@ function draw() {
   $('#title').textContent = `${unit === 'hour' ? kst(data[0].t).slice(0, 10) + ' 시간별' : '최근 30일 일별'} 강우량 · 합계 ${data.reduce((a, d) => a + (d.mm || 0), 0).toFixed(1)}mm`;
   let s = '';
   for (let i = 0; i <= 4; i++) s += `<line x1="${L}" x2="${W - R}" y1="${y(i * tick)}" y2="${y(i * tick)}" stroke="var(--${i ? 'grid' : 'axis'})"/><text x="${L - 6}" y="${y(i * tick) + 4}" text-anchor="end">${+(i * tick).toFixed(2)}</text>`;
-  const every = Math.ceil(44 / bw), top = peak > 0 ? data.findIndex(d => d.mm === peak) : -1;
+  const every = unit === 'hour' ? 1 : Math.ceil(44 / bw), stagger = unit === 'hour' && bw < 18, top = peak > 0 ? data.findIndex(d => d.mm === peak) : -1;
   data.forEach((d, i) => {
     const x = L + i * bw, cx = x + bw / 2;
-    if ((unit === 'hour' ? i : n - 1 - i) % every === 0) s += `<text x="${Math.min(cx, W - R - 12)}" y="${Hh - 8}" text-anchor="middle">${label(d.t)}</text>`;
+    if ((unit === 'hour' ? i : n - 1 - i) % every === 0) s += unit === 'hour'
+      ? `<text x="${cx}" y="${stagger ? Hh - (i % 2 ? 2 : 13) : Hh - 8}" text-anchor="middle">${+kst(d.t).slice(11, 13)}${bw >= 34 ? '시' : ''}</text>`
+      : `<text x="${Math.min(cx, W - R - 12)}" y="${Hh - 8}" text-anchor="middle">${label(d.t)}</text>`;
     s += `<rect class="hit" tabindex="0" data-i="${i}" x="${x}" y="${T}" width="${bw}" height="${base - T}" fill="transparent" aria-label="${span(d.t)} ${d.mm === null ? '기록 없음' : d.mm.toFixed(1) + 'mm'}"/>`;
     if (d.mm > 0) { const r = Math.min(4, w / 2, base - y(d.mm)), a = cx - w / 2, t = y(d.mm); s += `<path pointer-events="none" fill="var(--bar)" d="M${a} ${base}V${t + r}q0 ${-r} ${r} ${-r}H${a + w - r}q${r} 0 ${r} ${r}V${base}Z"/>`; }
     if (d.mm === null && !pending(d.t)) s += `<text x="${cx}" y="${base - 4}" text-anchor="middle" pointer-events="none">–</text>`;
