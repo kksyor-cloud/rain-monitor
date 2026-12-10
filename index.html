@@ -108,7 +108,8 @@ const fmt = v => v.toFixed(1);
 function draw() {
   const svg = $('#plot svg'), box = $('#plot').clientWidth || 600, n = data.length, narrow = unit === 'hour' && box < 560;
   const peak = Math.max(0, ...data.map(d => d.mm || 0)), [tick, max] = axis(peak);
-  $('#title').textContent = `${unit === 'hour' ? kst(data[0].t).slice(0, 10) + ' 시간별' : '최근 30일 일별'} 강우량 · 합계 ${fmt(data.reduce((a, d) => a + (d.mm || 0), 0))}mm`;
+  const sum = fmt(data.reduce((a, d) => a + (d.mm || 0), 0)), isToday = data[0].t === floor(Date.now(), D);
+  $('#title').textContent = unit === 'hour' ? `${kst(data[0].t).slice(0, 10)} 시간별 강우량 · ${isToday ? '금일 누계(0시~현재)' : '일 누계'} ${sum}mm` : `최근 30일 일별 강우량 · 30일 누계 ${sum}mm`;
   $('#tip').hidden = true;
   $('#axisNote').textContent = narrow ? '왼쪽은 시각(시), 막대 끝 숫자는 강우량(mm)입니다.' : unit === 'hour' ? '가로축은 시각(시), 단위는 mm입니다.' : '가로축은 날짜, 단위는 mm입니다.';
   if (narrow) return drawRows(svg, box, peak, tick, max);
