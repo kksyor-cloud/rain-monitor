@@ -2,7 +2,8 @@
 <html lang="ko">
 <head>
 <meta charset="utf-8">
-<script>try{const t=localStorage.getItem("theme");if(t)document.documentElement.dataset.theme=t;}catch(e){}</script>
+<meta name="color-scheme" id="csmeta" content="light dark">
+<script>try{const t=localStorage.getItem("theme");if(t)document.documentElement.dataset.theme=t;const m=document.getElementById("csmeta");if(m&&t)m.content=t==="light"?"light":"dark";}catch(e){}</script>
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>실시간 기상 안전 모니터</title>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
@@ -460,6 +461,7 @@ refresh(); setInterval(refresh,60e3);
   document.querySelectorAll(".theme button").forEach(b=>b.addEventListener("click",()=>{
     document.documentElement.dataset.theme=b.dataset.th;
     try{localStorage.setItem("theme",b.dataset.th)}catch(e){}
+    const m=document.getElementById("csmeta"); if(m) m.content=b.dataset.th==="light"?"light":"dark";
     sync();
   }));
   mq.addEventListener("change",sync); sync();
