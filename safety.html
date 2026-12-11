@@ -123,6 +123,17 @@ h2{font-size:16px;font-weight:700;margin:0}
 .hr.wn .ws{color:var(--wn-text);font-weight:700}
 .hr.st .ws.x,.hr.st .rn.x{color:var(--st);font-weight:700}
 .hr.now .t{color:var(--ink)}
+.loc{display:flex;align-items:center;gap:6px;font-size:13px;color:var(--ink2);margin:4px 0 0}
+.loc svg{width:15px;height:15px;color:var(--accent);flex:0 0 auto}
+.loc b{color:var(--ink);font-weight:600}
+.fcsum.rain svg{color:var(--accent)}
+.hr .pb{width:100%;max-width:44px;height:26px;display:flex;align-items:flex-end;margin-top:4px;border-bottom:1px solid var(--line,#ccc)}
+.hr .pb i{display:block;width:100%;border-radius:4px 4px 0 0;background:color-mix(in srgb,var(--accent) 35%,transparent)}
+.hr .pb i.wet{background:var(--accent)}
+.hr .pp{font-size:12px;color:var(--ink2);white-space:nowrap}
+.hr .mm{font-size:12px;white-space:nowrap;color:var(--ink2)}
+.hr .mm.y{color:var(--accent);font-weight:700}
+.hr .mm.x{color:var(--st);font-weight:700}
 .fcfoot{font-size:12.5px;color:var(--ink2);margin:8px 0 0}
 
 /* 기준·안내 */
@@ -250,10 +261,12 @@ h2{font-size:16px;font-weight:700;margin:0}
   <section class="card fc">
     <div class="chead">
       <h2>시간별 일기예보 <span style="font-weight:400;color:var(--ink2);font-size:13px">향후 12시간 · 기상청 단기예보</span></h2>
+      <p class="loc"><svg class="i" aria-hidden="true" viewBox="0 0 24 24"><path d="M12 22s7-6.2 7-12a7 7 0 1 0-14 0c0 5.8 7 12 7 12z" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="12" cy="10" r="2.5" fill="currentColor"/></svg><span>예보 위치 <b>서울 강서구 마곡동</b> (마곡 더그리드 현장, 기상청 격자 57·127)</span></p>
     </div>
     <p class="fcsum" id="fcsum"></p>
+    <p class="fcsum" id="rainsum"></p>
     <div class="fcrow" id="fcrow" tabindex="0" aria-label="시간별 예보 (좌우로 넘겨 보기)"></div>
-    <p class="fcfoot">노란 칸은 풍속 10 m/s 이상(철골 중지), 빨간 칸은 15 m/s 초과 또는 강수 1 mm 이상 예상 시간이에요. 매시간 갱신돼요.</p>
+    <p class="fcfoot">노란 칸은 풍속 10 m/s 이상(철골 중지), 빨간 칸은 15 m/s 초과 또는 강수 1 mm 이상 예상 시간이에요. 막대는 강수확률, 아래 숫자는 예상 강수량이에요. 매시간 갱신돼요.</p>
   </section>
 
   <div class="foot">
@@ -359,7 +372,14 @@ function drawForecast(list){
     <svg class="i" role="img" aria-label="${NAME[r.sky]}"><use href="#i-${r.sky}"/></svg>
     <span class="tp num">${r.tp??"–"}°</span>
     <span class="ws num ${r.ws>15?"x":""}">${f1(r.ws)} m/s</span>
-    <span class="rn num ${r.rn>=1?"x":""}">${r.rn>0?f1(r.rn)+" mm":(r.pop!=null?r.pop+"%":"–")}</span></div>`).join("");
+    <span class="pb" aria-hidden="true"><i class="${r.rn>0?"wet":""}" style="height:${Math.max(r.pop||0,4)}%"></i></span>
+    <span class="pp num">강수 ${r.pop??"–"}%</span>
+    <span class="mm num ${r.rn>=1?"x":r.rn>0?"y":""}">${r.rn>0?f1(r.rn)+" mm":"0 mm"}</span></div>`).join("");
+  const rs=document.getElementById("rainsum"), wet=rows.filter(r=>r.rn>0), maxPop=Math.max(...rows.map(r=>r.pop||0));
+  if(!wet.length){rs.className="fcsum rain";rs.innerHTML=`<svg class="i" aria-hidden="true"><use href="#i-rain"/></svg><span>강우 예상: 향후 12시간 비 예보 없음 (최대 강수확률 ${maxPop}%)</span>`;}
+  else{const mx=wet.reduce((a,b)=>b.rn>a.rn?b:a), tot=wet.reduce((a,b)=>a+b.rn,0), lw=wet[wet.length-1];
+    rs.className="fcsum "+(mx.rn>=3?"st":mx.rn>=1?"wn":"rain");
+    rs.innerHTML=`<svg class="i" aria-hidden="true"><use href="#i-rain"/></svg><span>강우 예상: <b class="nb">${wet[0].now?"지금":wet[0].h+"시"}~${(lw.h+1)%24}시</b> 합계 약 ${f1(tot)} mm, 최대 <b class="nb">${f1(mx.rn)} mm/h</b> (${mx.h}시).${mx.rn>=3?" 콘크리트 타설 중지 기준이에요.":mx.rn>=2?" 콘크리트 타설 주의 단계예요.":mx.rn>=1?" 철골 작업 중지 기준이에요.":""}</span>`;}
   const bad=rows.filter(r=>r.ws>=10||r.rn>=1), sum=document.getElementById("fcsum");
   if(!bad.length){sum.className="fcsum ok";sum.innerHTML=`<svg class="i" aria-hidden="true"><use href="#i-ok"/></svg><span>향후 12시간 동안 작업 중지 기준에 걸리는 시간이 없을 것으로 예상돼요.</span>`;return;}
   const last=bad[bad.length-1], cr=rows.some(r=>r.ws>15), rain=rows.some(r=>r.rn>=1);
