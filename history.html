@@ -29,6 +29,7 @@ button{font:inherit;cursor:pointer}
 .back svg{font-size:20px}
 h1{font-size:20px;font-weight:800;letter-spacing:-.02em;margin:0}
 .top .site{color:var(--ink2);font-size:13px;margin-left:auto;text-align:right}
+.upd{font-weight:600;color:var(--ink)}
 .theme{display:inline-flex;background:var(--surface);border:1px solid var(--line);border-radius:999px;padding:2px;gap:2px;flex:0 0 auto}
 .theme button{display:inline-flex;align-items:center;justify-content:center;min-height:30px;min-width:40px;padding:0 9px;border:0;border-radius:999px;background:transparent;color:var(--ink2)}
 .theme button svg{font-size:14px}
@@ -100,7 +101,7 @@ th{color:var(--ink2);font-weight:600;font-size:13px;position:sticky;top:0;backgr
   <div class="top">
     <a class="back" href="safety.html"><svg class="i" aria-hidden="true"><use href="#i-back"/></svg>실시간<span class="bt"> 화면</span></a>
     <h1>기록 보기</h1>
-    <span class="site">현대 마곡 더그리드 1,2BL · L1 풍속 · 현장 강우계</span>
+    <span class="site">현대 마곡 더그리드 1,2BL · L1 풍속 · 현장 강우계<br><span id="upd" class="upd"></span></span>
     <div class="theme" role="group" aria-label="화면 모드"><button data-th="light" aria-label="밝게" title="밝게"><svg class="i" aria-hidden="true"><use href="#i-sun"/></svg></button><button data-th="dark" aria-label="어둡게" title="어둡게"><svg class="i" aria-hidden="true"><use href="#i-moon"/></svg></button></div>
   </div>
 
@@ -179,6 +180,9 @@ async function updateTabs() {
       api("crane_wind?select=current_speed,avg_speed,raw_ts&sim=eq.false&connected=eq.true&order=fetched_at.desc&limit=1"),
     ]);
     document.getElementById("tv-rain").innerHTML = rain[0] ? `${f1(+rain[0].hour_mm)}<small>mm/h · 이번 시간</small>` : "–";
+    const fmt = ts => { const k = new Date(Date.parse(ts) + 9 * 36e5); return `${k.getUTCMonth() + 1}/${k.getUTCDate()} ${pad(k.getUTCHours())}:${pad(k.getUTCMinutes())}`; };
+    const times = [rain[0] && rain[0].ts, wind[0] && wind[0].raw_ts].filter(Boolean).map(t => Date.parse(t));
+    if (times.length) document.getElementById("upd").textContent = `마지막 수신 ${fmt(new Date(Math.max(...times)).toISOString())}`;
     document.getElementById("tv-wind").innerHTML = wind[0] ? `${f1(+wind[0].current_speed)}<small>m/s 순간</small> <span style="font-size:.7em;color:var(--ink2)">${f1(+wind[0].avg_speed)} m/s 10분</span>` : "–";
   } catch (e) { /* 상단 값은 없어도 기록은 보여요 */ }
 }
