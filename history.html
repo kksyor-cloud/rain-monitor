@@ -1,0 +1,387 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>기록 보기 · 실시간 기상 안전 모니터</title>
+<script>try{const t=localStorage.getItem("theme");if(t)document.documentElement.dataset.theme=t;}catch(e){}</script>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
+<style>
+:root{color-scheme:light dark;
+  --page:#ffffff;--surface:#fff;--ink:#14181d;--ink2:#5b6470;--line:#e1e5ea;--accent:#1f6fd1;--accent-soft:#e8f0fb;
+  --ok:#157f3b;--wn:#f2b200;--wn-soft:#fff6d6;--wn-text:#8a5a00;--st:#c62828;--st-soft:#fdeaea;--radius:14px}
+:root[data-theme=dark]{color-scheme:dark;
+  --page:#0d1117;--surface:#161b22;--ink:#e9edf2;--ink2:#9aa4b0;--line:#2a313b;--accent:#4c9bff;--accent-soft:#132338;
+  --ok:#2ea043;--wn-soft:#2a2410;--wn-text:#f2c744;--st:#e5484d;--st-soft:#2d1517}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]){
+  --page:#0d1117;--surface:#161b22;--ink:#e9edf2;--ink2:#9aa4b0;--line:#2a313b;--accent:#4c9bff;--accent-soft:#132338;
+  --ok:#2ea043;--wn-soft:#2a2410;--wn-text:#f2c744;--st:#e5484d;--st-soft:#2d1517}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--page);color:var(--ink);font:16px/1.5 "Pretendard Variable",Pretendard,"Apple SD Gothic Neo","Malgun Gothic",system-ui,sans-serif;-webkit-font-smoothing:antialiased;word-break:keep-all}
+main{max-width:1040px;margin:auto;padding:16px 16px calc(24px + env(safe-area-inset-bottom))}
+.num{font-variant-numeric:tabular-nums}.nb{white-space:nowrap}
+svg.i{width:1em;height:1em;flex:0 0 auto;stroke:currentColor;fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+button{font:inherit;cursor:pointer}
+.top{display:flex;align-items:center;gap:10px;margin-bottom:14px;flex-wrap:wrap}
+.back{display:inline-flex;align-items:center;gap:6px;min-height:44px;padding:0 14px 0 10px;border-radius:12px;background:var(--surface);border:1px solid var(--line);color:var(--ink);text-decoration:none;font-size:15px;font-weight:600}
+.back svg{font-size:20px}
+h1{font-size:20px;font-weight:800;letter-spacing:-.02em;margin:0}
+.top .site{color:var(--ink2);font-size:13px;margin-left:auto;text-align:right}
+.theme{display:inline-flex;background:var(--surface);border:1px solid var(--line);border-radius:999px;padding:2px;gap:2px;flex:0 0 auto}
+.theme button{display:inline-flex;align-items:center;justify-content:center;min-height:30px;min-width:40px;padding:0 9px;border:0;border-radius:999px;background:transparent;color:var(--ink2)}
+.theme button svg{font-size:14px}
+.theme button[aria-pressed=true]{background:var(--ink);color:var(--surface)}
+.tabs{display:grid;grid-template-columns:repeat(2,1fr);gap:var(--gap,12px);margin-bottom:12px}
+.tab{display:flex;flex-direction:column;align-items:flex-start;gap:2px;text-align:left;padding:12px 14px;min-height:64px;border-radius:var(--radius);background:var(--surface);border:2px solid var(--line);color:var(--ink2)}
+.tab .k{display:flex;align-items:center;gap:6px;font-size:14px;font-weight:600}
+.tab .v{font-size:22px;font-weight:800;color:var(--ink)} .tab .v small{font-size:13px;font-weight:500;color:var(--ink2);margin-left:3px}
+.tab[aria-selected=true]{border-color:var(--accent);background:var(--accent-soft);color:var(--accent)}
+.bar{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:12px}
+.seg{display:inline-flex;background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:3px;gap:3px}
+.seg button{font-size:15px;min-height:42px;padding:0 16px;border:0;border-radius:9px;background:transparent;color:var(--ink2)}
+.seg button[aria-pressed=true]{background:var(--ink);color:var(--surface);font-weight:700}
+.dnav{display:inline-flex;align-items:center;gap:4px;background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:3px}
+.dnav button{width:42px;height:42px;border:0;border-radius:9px;background:transparent;color:var(--ink);font-size:20px;display:grid;place-items:center}
+.dnav button:disabled{opacity:.3;cursor:default}
+.dnav .lbl{min-width:150px;text-align:center;font-weight:700;font-size:15px}
+.xls{margin-left:auto;display:inline-flex;align-items:center;gap:8px;min-height:46px;padding:0 18px;border-radius:12px;border:0;background:#1d6f42;color:#fff;font-weight:700;font-size:15px}
+.xls:disabled{opacity:.4;cursor:default}
+.xls svg{font-size:19px}
+.stats{display:grid;grid-template-columns:repeat(4,1fr);gap:var(--gap,12px);margin-bottom:12px}
+.st{background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);padding:12px 14px}
+.st .k{font-size:13px;color:var(--ink2)} .st .v{font-size:24px;font-weight:800;line-height:1.25} .st .v small{font-size:13px;font-weight:500;color:var(--ink2);margin-left:3px}
+.st .s{font-size:12.5px;color:var(--ink2)}
+.st.wn{background:var(--wn-soft);border-color:color-mix(in srgb,var(--wn) 55%,transparent)} .st.wn .v{color:var(--wn-text)}
+.st.bad{background:var(--st-soft);border-color:color-mix(in srgb,var(--st) 45%,transparent)} .st.bad .v{color:var(--st)}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);padding:16px;margin-bottom:12px}
+.chead{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap;margin-bottom:6px}
+h2{font-size:17px;margin:0;font-weight:700}
+.legend{display:flex;gap:14px;flex-wrap:wrap;font-size:13px;color:var(--ink2);margin-left:auto}
+.legend i{display:inline-block;width:14px;height:3px;border-radius:2px;vertical-align:middle;margin-right:5px}
+.legend i.box{height:10px;width:10px;border-radius:2px}
+#plot{display:block;width:100%;min-height:200px}
+#plot text{fill:var(--ink2);font-size:12px;font-family:inherit}
+#plot .hit{fill:transparent}
+.tip{position:fixed;pointer-events:none;background:var(--ink);color:var(--surface);font-size:13px;padding:6px 10px;border-radius:8px;white-space:nowrap;opacity:0;transition:opacity .1s;z-index:5}
+table{width:100%;border-collapse:collapse;font-size:14px}
+th,td{padding:9px 8px;border-bottom:1px solid var(--line);text-align:right;white-space:nowrap}
+th:first-child,td:first-child{text-align:left}
+th{color:var(--ink2);font-weight:600;font-size:13px;position:sticky;top:0;background:var(--surface)}
+.tbl{max-height:420px;overflow:auto}
+.chip{display:inline-block;font-size:12px;font-weight:700;padding:1px 8px;border-radius:999px}
+.chip.wn{background:var(--wn-soft);color:var(--wn-text)} .chip.st{background:var(--st-soft);color:var(--st)} .chip.ok{color:var(--ink2);font-weight:500}
+.note{font-size:12.5px;color:var(--ink2);margin:8px 0 0}
+.msg{font-size:14px;color:var(--ink2);padding:24px 8px;text-align:center}
+.msg.err{color:var(--st)}
+@media(max-width:720px){
+  .tabs{gap:8px}.tab{padding:10px;min-height:58px}.tab .k{font-size:12.5px}.tab .v{font-size:18px}
+  .stats{grid-template-columns:repeat(2,1fr);gap:8px}
+  .bar .seg{width:100%}.bar .seg button{flex:1;padding:0 6px}
+  .dnav{flex:1}.dnav .lbl{flex:1;min-width:0;font-size:14px}
+  .xls{margin-left:0;padding:0 14px;width:100%;justify-content:center}
+  .top .site{display:none}.top{gap:8px}.back{padding:0 10px 0 6px}.back .bt{display:none}h1{font-size:18px;line-height:1.2}
+  .card{padding:14px 12px}
+}
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="i-back" viewBox="0 0 24 24"><path d="M15 18l-6-6 6-6"/></symbol>
+  <symbol id="i-rain" viewBox="0 0 24 24"><path d="M7 15a5 5 0 1 1 .9-9.9A6 6 0 0 1 19 8a4 4 0 0 1-1 7.9H7z"/><path d="M8 19l-1 2M12 19l-1 2M16 19l-1 2"/></symbol>
+  <symbol id="i-wind" viewBox="0 0 24 24"><path d="M3 8h11a3 3 0 1 0-3-3M3 12h16a3 3 0 1 1-3 3M3 16h8"/></symbol>
+  <symbol id="i-xls" viewBox="0 0 24 24"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M9 12l4 5M13 12l-4 5"/></symbol>
+  <symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></symbol>
+  <symbol id="i-moon" viewBox="0 0 24 24"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></symbol>
+</svg>
+<script src="config.js"></script>
+<main>
+  <div class="top">
+    <a class="back" href="safety.html"><svg class="i" aria-hidden="true"><use href="#i-back"/></svg>실시간<span class="bt"> 화면</span></a>
+    <h1>기록 보기</h1>
+    <span class="site">현대 마곡 더그리드 1,2BL · L1 풍속 · 현장 강우계</span>
+    <div class="theme" role="group" aria-label="화면 모드"><button data-th="light" aria-label="밝게" title="밝게"><svg class="i" aria-hidden="true"><use href="#i-sun"/></svg></button><button data-th="dark" aria-label="어둡게" title="어둡게"><svg class="i" aria-hidden="true"><use href="#i-moon"/></svg></button></div>
+  </div>
+
+  <div class="tabs" role="tablist" aria-label="항목">
+    <button class="tab" role="tab" data-m="rain"><span class="k"><svg class="i" aria-hidden="true"><use href="#i-rain"/></svg>강우량</span><span class="v num" id="tv-rain">–</span></button>
+    <button class="tab" role="tab" data-m="wind"><span class="k"><svg class="i" aria-hidden="true"><use href="#i-wind"/></svg>풍속</span><span class="v num" id="tv-wind">–</span></button>
+  </div>
+
+  <div class="bar">
+    <div class="seg" role="group" aria-label="기간">
+      <button data-p="day">일간</button><button data-p="week">주간</button><button data-p="month">월간</button><button data-p="year">연간</button>
+    </div>
+    <div class="dnav"><button id="prev" aria-label="이전 기간">‹</button><span class="lbl num" id="plabel"></span><button id="next" aria-label="다음 기간">›</button></div>
+    <button class="xls" id="xls" disabled><svg class="i" aria-hidden="true"><use href="#i-xls"/></svg>엑셀 다운로드</button>
+  </div>
+
+  <section class="stats" id="stats"></section>
+
+  <section class="card">
+    <div class="chead"><h2 id="ctitle"></h2><div class="legend" id="legend"></div></div>
+    <svg id="plot" role="img"></svg>
+  </section>
+
+  <section class="card">
+    <div class="chead"><h2 id="ttitle"></h2></div>
+    <div class="tbl"><table id="tbl"></table></div>
+    <p class="note" id="foot"></p>
+  </section>
+</main>
+<div class="tip" id="tip"></div>
+<script>
+const cfg = window.RAIN_CONFIG;
+const H = 36e5, D = 864e5, KST = 9 * H;
+const Q = new URLSearchParams(location.search);
+let M = Q.get("m") === "wind" ? "wind" : "rain";
+let P = ["day","week","month","year"].includes(Q.get("p")) ? Q.get("p") : "day";
+let ANCHOR = Date.now();
+let REQ = 0, ROWS = [], RANGE = null, LOAD_ERR = false;
+
+const pad = n => String(n).padStart(2, "0");
+const WD = "일월화수목금토";
+const f1 = v => v == null || Number.isNaN(v) ? "–" : (Math.round(v * 10) / 10).toFixed(1);
+// 한국 시간 기준 날짜 도우미 (UTC 필드에 +9시간을 넣어 계산)
+const kd = ms => new Date(ms + KST);
+const kstDayStart = ms => Math.floor((ms + KST) / D) * D - KST;
+
+function rangeOf(anchor) {
+  const k = kd(anchor);
+  if (P === "day") { const f = kstDayStart(anchor); return { f, t: f + D, bk: "hour", n: 24 }; }
+  if (P === "week") { const d0 = kstDayStart(anchor); const wd = (kd(d0).getUTCDay() + 6) % 7; const f = d0 - wd * D; return { f, t: f + 7 * D, bk: "day", n: 7 }; }
+  if (P === "month") { const f = Date.UTC(k.getUTCFullYear(), k.getUTCMonth(), 1) - KST; const e = Date.UTC(k.getUTCFullYear(), k.getUTCMonth() + 1, 1) - KST; return { f, t: e, bk: "day", n: Math.round((e - f) / D) }; }
+  const f = Date.UTC(k.getUTCFullYear(), 0, 1) - KST; const e = Date.UTC(k.getUTCFullYear() + 1, 0, 1) - KST;
+  return { f, t: e, bk: "month", n: 12 };
+}
+function plabel(r) {
+  const f = kd(r.f), e = kd(r.t - 1);
+  if (P === "day") return `${f.getUTCFullYear()}. ${f.getUTCMonth() + 1}. ${f.getUTCDate()} (${WD[f.getUTCDay()]})`;
+  if (P === "week") return `${f.getUTCMonth() + 1}. ${f.getUTCDate()} ~ ${e.getUTCMonth() + 1}. ${e.getUTCDate()}`;
+  if (P === "month") return `${f.getUTCFullYear()}년 ${f.getUTCMonth() + 1}월`;
+  return `${f.getUTCFullYear()}년`;
+}
+const iso = ms => new Date(ms).toISOString();
+
+async function api(path, body) {
+  const r = await fetch(`${cfg.url}/rest/v1/${path}`, { method: body ? "POST" : "GET", headers: { apikey: cfg.key, "Content-Type": "application/json" }, body: body && JSON.stringify(body) });
+  if (!r.ok) throw new Error("HTTP " + r.status);
+  return r.json();
+}
+
+/* 기간 데이터를 "구간 목록"으로 정리: {s, has, rain, rainMax, wetN, r1N, r3N, gMax, gAvg, aMax, aAvg, o10h, o15h} */
+/* 상단 두 칸: 지금 값 (강우는 이번 시간 누적, 풍속은 최근 순간값과 10분 평균) */
+async function updateTabs() {
+  try {
+    const [rain, wind] = await Promise.all([
+      api("rain_readings?select=ts,hour_mm&order=ts.desc&limit=1"),
+      api("crane_wind?select=current_speed,avg_speed,raw_ts&sim=eq.false&connected=eq.true&order=fetched_at.desc&limit=1"),
+    ]);
+    document.getElementById("tv-rain").innerHTML = rain[0] ? `${f1(+rain[0].hour_mm)}<small>mm/h · 이번 시간</small>` : "–";
+    document.getElementById("tv-wind").innerHTML = wind[0] ? `${f1(+wind[0].current_speed)}<small>m/s 순간</small> <span style="font-size:.7em;color:var(--ink2)">${f1(+wind[0].avg_speed)} m/s 10분</span>` : "–";
+  } catch (e) { /* 상단 값은 없어도 기록은 보여요 */ }
+}
+async function load() {
+  const my = ++REQ; const r = rangeOf(ANCHOR); RANGE = r; LOAD_ERR = false;
+  document.getElementById("xls").disabled = true;
+  setMsg("불러오는 중…");
+  try {
+    let rows;
+    if (M === "rain") {
+      rows = r.bk === "hour"
+        ? (await api("rpc/rain_hourly", { p_from: iso(r.f), p_to: iso(r.t) })).map(x => ({ t: Date.parse(x.bucket), mm: +x.mm || 0 }))
+        : (await api("rpc/rain_buckets", { p_unit: "day", p_from: iso(r.f), p_to: iso(r.t) })).map(x => ({ t: Date.parse(x.bucket), mm: +x.mm || 0 }));
+    } else {
+      const unit = r.bk === "hour" ? "hour" : r.bk === "day" ? "day" : "month";
+      rows = (await api("rpc/wind_buckets", { p_unit: unit, p_from: iso(r.f), p_to: iso(r.t) })).map(x => ({ t: Date.parse(x.bucket), n: +x.n_min || 0, gMax: x.gust_max == null ? null : +x.gust_max, gAvg: x.gust_avg == null ? null : +x.gust_avg, aMax: x.avg_max == null ? null : +x.avg_max, aAvg: x.avg_avg == null ? null : +x.avg_avg, o10: +x.over10_min || 0, o15: +x.over15_min || 0 }));
+    }
+    if (my !== REQ) return;
+    ROWS = rows; render();
+  } catch (e) {
+    if (my !== REQ) return;
+    LOAD_ERR = true; ROWS = []; render(); setMsg("기록을 불러오지 못했어요. 잠시 후 다시 눌러 주세요.", true);
+  }
+}
+
+/* 버킷 만들기: 빈 구간도 포함 */
+function buckets() {
+  const r = RANGE, out = [];
+  for (let i = 0; i < r.n; i++) {
+    const s = r.bk === "hour" ? r.f + i * H : r.bk === "day" ? r.f + i * D : Date.UTC(kd(r.f).getUTCFullYear(), i, 1) - KST;
+    out.push({ s, has: false, rain: 0, rainMax: 0, wetN: 0, r1N: 0, r3N: 0, gMax: null, gAvg: null, aMax: null, aAvg: null, o10h: 0, o15h: 0 });
+  }
+  const idx = t => {
+    if (r.bk === "hour" || r.bk === "day") return Math.floor((t - r.f) / (r.bk === "hour" ? H : D));
+    return kd(t).getUTCMonth();
+  };
+  for (const x of ROWS) {
+    const i = idx(x.t); const b = out[i]; if (!b) continue;
+    if (M === "rain") {
+      b.has = true; b.rain += x.mm; b.rainMax = Math.max(b.rainMax, x.mm);
+      if (x.mm > 0) b.wetN++; if (x.mm >= 1) b.r1N++; if (x.mm >= 3) b.r3N++;
+    } else {
+      if (x.n <= 0 && x.gMax == null) continue;
+      b.has = true;
+      b.gMax = b.gMax == null ? x.gMax : Math.max(b.gMax, x.gMax ?? b.gMax);
+      b.aMax = b.aMax == null ? x.aMax : Math.max(b.aMax, x.aMax ?? b.aMax);
+      b.gAvg = x.gAvg; b.aAvg = x.aAvg; // 구간 평균은 하위 행이 하나일 때 그대로, 여러 행이면 가중 평균으로 계산
+      b._gn = (b._gn || 0) + x.n; b._gs = (b._gs || 0) + (x.gAvg ?? 0) * x.n; b._as = (b._as || 0) + (x.aAvg ?? 0) * x.n;
+      b.o10h += x.o10 / 60; b.o15h += x.o15 / 60;
+    }
+  }
+  if (M === "wind") for (const b of out) if (b._gn) { b.gAvg = b._gs / b._gn; b.aAvg = b._as / b._gn; }
+  return out;
+}
+const blabel = (b, short) => {
+  const k = kd(b.s), r = RANGE;
+  if (r.bk === "hour") return `${pad(k.getUTCHours())}시`;
+  if (r.bk === "day") return P === "week" ? `${k.getUTCMonth() + 1}/${k.getUTCDate()}${short ? "" : " (" + WD[k.getUTCDay()] + ")"}` : `${k.getUTCDate()}일`;
+  return `${k.getUTCMonth() + 1}월`;
+};
+const per = () => RANGE.bk === "hour" ? "시간별" : RANGE.bk === "day" ? "일별" : "월별";
+const tlabel = () => RANGE.bk === "hour" ? "시간" : "일";
+
+function render() {
+  history.replaceState(null, "", `?m=${M}&p=${P}`);
+  document.querySelectorAll(".tab").forEach(b => b.setAttribute("aria-selected", b.dataset.m === M));
+  document.querySelectorAll(".seg button").forEach(b => b.setAttribute("aria-pressed", b.dataset.p === P));
+  document.getElementById("plabel").textContent = plabel(RANGE);
+  document.getElementById("next").disabled = RANGE.t > Date.now();
+  document.getElementById("prev").disabled = false;
+  if (LOAD_ERR) return;
+  const B = buckets(), live = B.filter(b => b.has);
+  if (M === "rain") renderRain(B, live); else renderWind(B, live);
+  const gotRows = ROWS.length > 0;
+  document.getElementById("xls").disabled = !gotRows;
+  setMsg(live.length ? "" : "이 기간에는 기록이 없어요.");
+}
+function setMsg(text, err) {
+  const tb = document.getElementById("tbl");
+  if (!text) return;
+  tb.innerHTML = `<tr><td class="msg ${err ? "err" : ""}">${text}</td></tr>`;
+}
+
+/* ---------- 강우 ---------- */
+function renderRain(B, live) {
+  const tot = live.reduce((a, b) => a + b.rain, 0), mx = Math.max(0, ...live.map(b => b.rainMax));
+  const wet = live.reduce((a, b) => a + b.wetN, 0), r1 = live.reduce((a, b) => a + b.r1N, 0), r3 = live.reduce((a, b) => a + b.r3N, 0);
+  const hourly = RANGE.bk === "hour";
+  const st = [
+    ["누적 강우량", f1(tot), "mm", "기간 합계", ""],
+    [hourly ? "최대 시간 강우" : "최대 하루 강우", f1(hourly ? mx : Math.max(0, ...live.map(b => b.rain))), hourly ? "mm/h" : "mm", hourly ? "1시간 최대" : "하루 합계 최대", mx >= 3 ? "bad" : mx >= 1 ? "wn" : ""],
+    [hourly ? "비 온 시간" : "비 온 날", hourly ? wet : live.filter(b => b.wetN > 0).length, hourly ? "시간" : "일", "강우 0.5 mm 이상", ""],
+    ["작업 중지 " + (hourly ? "시간" : "날"), hourly ? r1 : live.filter(b => b.r1N > 0).length, hourly ? "시간" : "일", "철골 1 mm↑ · 타설 3 mm↑ " + (hourly ? r3 + "시간" : live.filter(b => b.r3N > 0).length + "일"), r3 ? "bad" : r1 ? "wn" : ""],
+  ];
+  document.getElementById("stats").innerHTML = st.map(statHtml).join("");
+  document.getElementById("ctitle").textContent = `${per()} 강우량 (${hourly ? "mm/h" : "mm"})`;
+  document.getElementById("legend").innerHTML = `<span><i class="box" style="background:var(--accent)"></i>강우량</span><span><i style="background:var(--wn)"></i>1 mm 철골 중지</span><span><i style="background:var(--st)"></i>3 mm 타설 중지</span>`;
+  const lines = hourly ? [{ v: 1, c: "var(--wn)" }, { v: 3, c: "var(--st)" }] : [];
+  draw(B, lines, b => b.rain, null, b => b.rainMax);
+  document.getElementById("ttitle").textContent = `${per()} 기록`;
+  const head = hourly ? ["시간", "강우량 (mm)", "판정"] : [RANGE.bk === "day" ? "날짜" : "월", "합계 (mm)", "최대 시간강우 (mm/h)", "비 온 시간", "중지 시간"];
+  const rows = B.filter(b => b.has).map(b => hourly
+    ? [blabel(b), f1(b.rain), b.rainMax >= 3 ? '<span class="chip st">타설 중지</span>' : b.rainMax >= 1 ? '<span class="chip wn">철골 중지</span>' : '<span class="chip ok">–</span>']
+    : [blabel(b), f1(b.rain), f1(b.rainMax), b.wetN + "시간", b.r1N + "시간"]);
+  table(head, rows);
+  window._csv = { head, rows, name: "강우" };
+  document.getElementById("foot").textContent = hourly ? "강우량은 우량계가 1분마다 보낸 값을 시간 단위로 더한 값이에요." : "주간·월간·연간 값은 시간 값이 아니라 하루 합계를 쓴 값이에요.";
+}
+
+/* ---------- 풍속 ---------- */
+function renderWind(B, live) {
+  const hourly = RANGE.bk === "hour";
+  const gx = Math.max(...live.map(b => b.gMax ?? 0)), ax = Math.max(...live.map(b => b.aMax ?? 0));
+  const o10 = live.reduce((a, b) => a + b.o10h, 0), o15 = live.reduce((a, b) => a + b.o15h, 0);
+  const st = [
+    ["최대 순간 풍속", f1(gx), "m/s", "기간 최고", gx > 15 ? "bad" : gx >= 10 ? "wn" : ""],
+    ["최대 10분 평균", f1(ax), "m/s", "기간 최고", ax >= 10 ? "wn" : ""],
+    ["10 m/s 이상", f1(o10), "시간", "철골 작업 중지", o10 ? "wn" : ""],
+    ["15 m/s 초과", f1(o15), "시간", "크레인 운전 중지", o15 ? "bad" : ""],
+  ];
+  document.getElementById("stats").innerHTML = st.map(statHtml).join("");
+  document.getElementById("ctitle").textContent = `${per()} 풍속 (m/s)`;
+  document.getElementById("legend").innerHTML = `<span><i class="box" style="background:var(--accent)"></i>최대 순간</span><span><i style="background:var(--ink2)"></i>평균</span><span><i style="background:var(--wn)"></i>10 m/s 철골 중지</span><span><i style="background:var(--st)"></i>15 m/s 크레인 중지</span>`;
+  draw(B, [{ v: 10, c: "var(--wn)" }, { v: 15, c: "var(--st)" }], b => b.gMax, b => b.gAvg, b => b.gMax);
+  document.getElementById("ttitle").textContent = `${per()} 기록`;
+  const head = [hourly ? "시간" : RANGE.bk === "day" ? "날짜" : "월", "최대 순간 (m/s)", "평균 순간 (m/s)", "최대 10분 평균 (m/s)", "10 m/s 이상 (시간)", "15 m/s 초과 (시간)"];
+  const rows = B.filter(b => b.has).map(b => {
+    const c = b.gMax > 15 ? "st" : b.gMax >= 10 ? "wn" : "";
+    return [blabel(b), c ? `<span class="chip ${c}">${f1(b.gMax)}</span>` : f1(b.gMax), f1(b.gAvg), f1(b.aMax), f1(b.o10h), f1(b.o15h)];
+  });
+  table(head, rows);
+  window._csv = { head, rows, name: "풍속" };
+  document.getElementById("foot").textContent = "풍속은 크레인 풍속계가 1분마다 보낸 값으로 계산했어요. 시간 칸의 '10 m/s 이상'은 그 시간 안에서 10 m/s 이상이었던 분을 시간으로 환산한 값이에요.";
+}
+
+function statHtml([k, v, u, s, c]) { return `<div class="st ${c}"><div class="k">${k}</div><div class="v num">${v}<small>${u}</small></div><div class="s">${s}</div></div>`; }
+function table(head, rows) {
+  document.getElementById("tbl").innerHTML = `<thead><tr>${head.map(h => `<th>${h}</th>`).join("")}</tr></thead><tbody>` +
+    (rows.length ? rows.map(c => `<tr>${c.map(x => `<td class="num">${x}</td>`).join("")}</tr>`).join("") : `<tr><td colspan="${head.length}">이 기간에는 기록이 없어요.</td></tr>`) + "</tbody>";
+}
+/* 막대(최대/합계) + 선(평균) */
+function draw(B, lines, val, mean, peak) {
+  const svg = document.getElementById("plot"), W = svg.clientWidth || 800, Hh = W < 500 ? 230 : 280, L = 34, R = 8, T = 12, Bm = 26;
+  svg.setAttribute("viewBox", `0 0 ${W} ${Hh}`); svg.setAttribute("height", Hh);
+  const vals = B.map(b => b.has ? val(b) : null), means = mean ? B.map(b => b.has ? mean(b) : null) : null;
+  const top = Math.max(0, ...vals.filter(v => v != null), ...lines.map(l => l.v + 1));
+  const vmax = Math.max(top * 1.08, lines.length ? 4 : 5);
+  const n = B.length, bw = (W - L - R) / n, y = v => T + (Hh - T - Bm) * (1 - v / vmax);
+  const step = vmax > 40 ? 20 : vmax > 20 ? 10 : vmax > 8 ? 5 : 1;
+  let g = "";
+  for (let v = 0; v <= vmax; v += step) g += `<line x1="${L}" x2="${W - R}" y1="${y(v)}" y2="${y(v)}" stroke="var(--line)"/><text x="${L - 6}" y="${y(v) + 4}" text-anchor="end">${v}</text>`;
+  for (const l of lines) g += `<line x1="${L}" x2="${W - R}" y1="${y(l.v)}" y2="${y(l.v)}" stroke="${l.c}" stroke-width="1.5" stroke-dasharray="5 4"/>`;
+  const every = Math.ceil(n / (W < 500 ? 6 : 12));
+  B.forEach((b, i) => {
+    const v = vals[i], x = L + i * bw;
+    if (v != null && v > 0) {
+      const warn = lines.length && v >= lines[0].v, over = lines.length > 1 && v >= lines[1].v;
+      const fill = over ? "var(--st)" : warn ? "var(--wn)" : "var(--accent)";
+      g += `<rect x="${x + bw * .15}" y="${y(v)}" width="${Math.max(1, bw * .7)}" height="${y(0) - y(v)}" rx="${Math.min(4, bw * .2)}" fill="${fill}"/>`;
+    }
+    if (i % every === 0) g += `<text x="${x + bw / 2}" y="${Hh - 8}" text-anchor="middle">${blabel(b, true)}</text>`;
+  });
+  if (means) { const pts = B.map((b, i) => means[i] == null ? null : [L + i * bw + bw / 2, y(means[i])]).filter(Boolean); if (pts.length > 1) g += `<polyline points="${pts.map(p => p.join(",")).join(" ")}" fill="none" stroke="var(--ink2)" stroke-width="2" stroke-linejoin="round"/>`; }
+  B.forEach((b, i) => g += `<rect class="hit" data-i="${i}" x="${L + i * bw}" y="${T}" width="${bw}" height="${Hh - T - Bm}"/>`);
+  svg.innerHTML = g;
+  const tip = document.getElementById("tip");
+  svg.onpointermove = e => {
+    const i = e.target.dataset ? e.target.dataset.i : undefined; const b = i == null ? null : B[i];
+    if (!b || !b.has) { tip.style.opacity = 0; return; }
+    tip.textContent = M === "rain" ? `${blabel(b)} · ${f1(vals[i])} mm` : `${blabel(b)} · 최대 ${f1(vals[i])} / 평균 ${f1(means[i])} m/s`;
+    tip.style.left = Math.min(innerWidth - tip.offsetWidth - 8, e.clientX + 12) + "px"; tip.style.top = (e.clientY - 36) + "px"; tip.style.opacity = 1;
+  };
+  svg.onpointerleave = () => tip.style.opacity = 0;
+}
+
+/* ---------- 엑셀(CSV, 한글 깨짐 방지 BOM) ---------- */
+document.getElementById("xls").onclick = () => {
+  const strip = s => String(s).replace(/<[^>]+>/g, "");
+  const { head, rows, name } = window._csv || { head: [], rows: [], name: "" };
+  const csv = [head, ...rows].map(c => c.map(x => `"${strip(x).replace(/"/g, '""')}"`).join(",")).join("\r\n");
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob(["﻿" + csv], { type: "text/csv" }));
+  const per2 = { day: "일간", week: "주간", month: "월간", year: "연간" }[P];
+  a.download = `${name}_${per2}_${plabel(RANGE).replace(/[^0-9가-힣~]+/g, "")}.csv`; a.click();
+};
+
+/* ---------- 이벤트 ---------- */
+document.querySelectorAll(".tab").forEach(b => b.onclick = () => { M = b.dataset.m; load(); });
+document.querySelectorAll(".seg button").forEach(b => b.onclick = () => { P = b.dataset.p; ANCHOR = Date.now(); load(); });
+const shift = d => {
+  const k = kd(ANCHOR);
+  const next = P === "day" ? ANCHOR + d * D : P === "week" ? ANCHOR + 7 * d * D : P === "month" ? Date.UTC(k.getUTCFullYear(), k.getUTCMonth() + d, 1) - KST + H : Date.UTC(k.getUTCFullYear() + d, 0, 1) - KST + H;
+  if (next > Date.now()) return;
+  ANCHOR = next; load();
+};
+document.getElementById("prev").onclick = () => shift(-1);
+document.getElementById("next").onclick = () => shift(1);
+document.querySelectorAll(".theme button").forEach(b => b.onclick = () => {
+  document.documentElement.dataset.theme = b.dataset.th;
+  try { localStorage.setItem("theme", b.dataset.th); } catch (e) {}
+});
+let rt; addEventListener("resize", () => { clearTimeout(rt); rt = setTimeout(() => { if (RANGE && !LOAD_ERR) render(); }, 120); });
+updateTabs();
+load();
+</script>
+</body>
+</html>

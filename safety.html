@@ -440,6 +440,18 @@ async function refresh(){
 }
 let rt;addEventListener("resize",()=>{clearTimeout(rt);rt=setTimeout(drawPlot,150)});
 refresh(); setInterval(refresh,60e3);
+/* 현재 값 타일을 누르면 기록 화면으로 이동 */
+(function(){
+  const go = (id, href) => {
+    const el = document.getElementById(id); if (!el) return;
+    el.style.cursor = "pointer"; el.setAttribute("role", "link"); el.tabIndex = 0;
+    el.addEventListener("click", () => { location.href = href; });
+    el.addEventListener("keydown", e => { if (e.key === "Enter") location.href = href; });
+  };
+  go("kNow", "history.html?m=wind&p=day");
+  go("kAvg", "history.html?m=wind&p=day");
+  go("kRain", "history.html?m=rain&p=day");
+})();
 /* 밝게/어둡게: 처음엔 기기 설정을 따르고, 누르면 그 선택을 기억 */
 (function(){
   const mq=matchMedia("(prefers-color-scheme: dark)");
