@@ -170,7 +170,12 @@ h2{font-size:16px;font-weight:700;margin:0}
   .lg-hd{justify-self:end}
   .lg-hd img{height:26px}
   h1{font-size:19px}
-  .demobar .live{margin-left:0}
+  .demobar{flex-wrap:nowrap;gap:6px}
+  .theme button{gap:0;padding:0 9px}
+  .theme button svg{display:none}
+  .demobar .live{min-width:0;flex:1 1 auto;font-size:12.5px;padding:5px 10px 5px 8px;white-space:nowrap;overflow:hidden}
+  .demobar .lp{display:none}
+  .demobar .live #livetxt{overflow:hidden;text-overflow:ellipsis;min-width:0}
   .lights{gap:8px}
   .light{padding:12px 9px}
   .light .top{font-size:12.5px;margin-bottom:8px;gap:4px;letter-spacing:-.02em}
@@ -431,7 +436,7 @@ async function refresh(){
   parts.push(rr?`강우 ${hm(rainT)}${rainStale?" (끊김)":""}`:"강우 연결 안 됨");
   parts.push(lastW?`풍속 ${hm(lastW.t)}${windOk?"":" (끊김)"}`:"풍속 연결 전");
   const live=document.getElementById("live"); live.className="live"+(rainStale?" bad":"");
-  document.getElementById("livetxt").innerHTML=`마지막 수신 <b class="num">${parts.join(" · ")}</b>`;
+  document.getElementById("livetxt").innerHTML=`<span class="lp">마지막 수신 </span><b class="num">${parts.join(" · ")}</b>`;
 }
 let rt;addEventListener("resize",()=>{clearTimeout(rt);rt=setTimeout(drawPlot,150)});
 refresh(); setInterval(refresh,60e3);
