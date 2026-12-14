@@ -191,7 +191,7 @@ async function load() {
     if (M === "rain") {
       rows = r.bk === "hour"
         ? (await api("rpc/rain_hourly", { p_from: iso(r.f), p_to: iso(r.t) })).map(x => ({ t: Date.parse(x.bucket), mm: +x.mm || 0 }))
-        : (await api("rpc/rain_buckets", { p_unit: "day", p_from: iso(r.f), p_to: iso(r.t) })).map(x => ({ t: Date.parse(x.bucket), mm: +x.mm || 0 }));
+        : (await api("rpc/rain_buckets", { p_unit: "day", p_from: iso(r.f) })).map(x => ({ t: Date.parse(x.bucket), mm: +x.mm || 0 })).filter(x => x.t < r.t); // DB 함수는 (p_unit, p_from)만 받아요
     } else {
       const unit = r.bk === "hour" ? "hour" : r.bk === "day" ? "day" : "month";
       rows = (await api("rpc/wind_buckets", { p_unit: unit, p_from: iso(r.f), p_to: iso(r.t) })).map(x => ({ t: Date.parse(x.bucket), n: +x.n_min || 0, gMax: x.gust_max == null ? null : +x.gust_max, gAvg: x.gust_avg == null ? null : +x.gust_avg, aMax: x.avg_max == null ? null : +x.avg_max, aAvg: x.avg_avg == null ? null : +x.avg_avg, o10: +x.over10_min || 0, o15: +x.over15_min || 0 }));

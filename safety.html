@@ -121,6 +121,17 @@ h2{font-size:16px;font-weight:700;margin:0}
 #plot{display:block;width:100%}
 #plot text{fill:var(--ink2);font-size:12px;font-family:inherit}
 .trend{margin-bottom:var(--gap)}
+/* 최근 24시간 강우 */
+.rain24{margin-bottom:var(--gap)}
+.legend i.box{width:12px;height:12px;border:0;border-radius:3px;background:var(--accent)}
+#rplot{display:block;width:100%}
+#rplot text{fill:var(--ink2);font-size:12px;font-family:inherit}
+#rplot text.bv{fill:var(--ink);font-size:11px;font-weight:700}
+.rsum{font-size:14px;margin:2px 0 10px;color:var(--ink2)}
+.rsum b{color:var(--ink)}
+.rsum.bad b.age{color:var(--st)}
+.rain24 .rec{display:inline-flex;align-items:center;gap:6px;margin-top:8px;padding:4px 12px;min-height:28px;border-radius:8px;background:color-mix(in srgb,var(--accent) 12%,transparent);color:var(--accent);font-size:13px;font-weight:700;text-decoration:none}
+.rain24 .rec:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
 
 /* 시간별 예보 */
 .fc{margin-bottom:var(--gap)}
@@ -281,6 +292,17 @@ h2{font-size:16px;font-weight:700;margin:0}
     <svg id="plot" role="img" aria-label="최근 1시간 풍속 추세"></svg>
   </section>
 
+  <!-- 최근 24시간 강우 (우량계 관측) -->
+  <section class="card rain24">
+    <div class="chead">
+      <h2>최근 24시간 강우 <span style="font-weight:400;color:var(--ink2);font-size:13px">시간별 · 현장 우량계</span></h2>
+      <div class="legend"><span><i class="box"></i>시간 강우량</span><span><i style="border-color:var(--wn)"></i>1 mm 철골 중지</span><span><i style="border-color:var(--st)"></i>3 mm 타설 중지</span></div>
+    </div>
+    <p class="rsum" id="rsum">불러오는 중…</p>
+    <svg id="rplot" role="img" aria-label="최근 24시간 시간별 강우량"></svg>
+    <a class="rec" href="history.html?m=rain&p=day">지난 강우 기록 보기 (일간·주간·월간·연간) <span aria-hidden="true">›</span></a>
+  </section>
+
   <!-- 시간별 일기예보 -->
   <section class="card fc">
     <div class="chead">
@@ -317,6 +339,12 @@ const hm=t=>new Date(t+KST).toISOString().slice(11,16);
 const hh=t=>+new Date(t+KST).toISOString().slice(11,13);
 async function api(path){
   const r=await fetch(`${cfg.url}/rest/v1/${path}`,{headers:{apikey:cfg.key}});
+  if(!r.ok) throw new Error("HTTP "+r.status);
+  return r.json();
+}
+
+async function rpc(fn,body){
+  const r=await fetch(`${cfg.url}/rest/v1/rpc/${fn}`,{method:"POST",headers:{apikey:cfg.key,"Content-Type":"application/json"},body:JSON.stringify(body)});
   if(!r.ok) throw new Error("HTTP "+r.status);
   return r.json();
 }
@@ -382,6 +410,47 @@ function drawPlot(){
   p.innerHTML=g;
 }
 
+// 최근 24시간 시간별 강우 막대 (rain_hourly: 1분 값을 시간 단위로 합산)
+let rainHrs=[], rainLastT=null;
+function drawRain24(){
+  const p=document.getElementById("rplot"); if(!p) return;
+  const W=Math.max(280,p.clientWidth||p.parentNode.clientWidth-32),H=W<500?170:200,L=30,R=8,T=16,BM=26;
+  p.setAttribute("viewBox",`0 0 ${W} ${H}`);p.setAttribute("height",H);
+  const h0=Math.floor(Date.now()/3600e3)*3600e3-23*3600e3;
+  const by=new Map(rainHrs.map(d=>[d.t,d.mm]));
+  const bars=Array.from({length:24},(_,i)=>{const t=h0+i*3600e3;return {t,mm:by.has(t)?by.get(t):null};});
+  const top=Math.max(0,...bars.map(b=>b.mm??0)), max=Math.max(4,Math.ceil(top*1.15));
+  const bw=(W-L-R)/24, y=v=>T+(H-T-BM)*(1-Math.min(v,max)/max), step=max>20?10:max>8?2:1;
+  let g="";
+  for(let v=0;v<=max;v+=step) g+=`<line x1="${L}" x2="${W-R}" y1="${y(v)}" y2="${y(v)}" stroke="var(--line)"/><text x="${L-8}" y="${y(v)+4}" text-anchor="end">${v}</text>`;
+  g+=`<line x1="${L}" x2="${W-R}" y1="${y(1)}" y2="${y(1)}" stroke="var(--wn)" stroke-width="1.5" stroke-dasharray="6 4"/>`;
+  g+=`<line x1="${L}" x2="${W-R}" y1="${y(3)}" y2="${y(3)}" stroke="var(--st)" stroke-width="1.5" stroke-dasharray="6 4"/>`;
+  const every=W<500?6:3;
+  bars.forEach((b,i)=>{
+    const x=L+i*bw;
+    if(b.mm!=null&&b.mm>0){
+      const fill=b.mm>=3?"var(--st)":b.mm>=1?"var(--wn)":"var(--accent)";
+      g+=`<rect x="${x+bw*.15}" y="${y(b.mm)}" width="${Math.max(1,bw*.7)}" height="${Math.max(1,y(0)-y(b.mm))}" rx="${Math.min(3,bw*.2)}" fill="${fill}"><title>${hh(b.t)}시 ${f1(b.mm)} mm</title></rect>`;
+      if(bw>=22) g+=`<text class="bv" x="${x+bw/2}" y="${y(b.mm)-4}" text-anchor="middle">${f1(b.mm)}</text>`;
+    }
+    if(i===23) g+=`<text x="${x+bw/2}" y="${H-8}" text-anchor="end" style="fill:var(--ink);font-weight:700">지금</text>`;
+    else if((23-i)%every===0) g+=`<text x="${x+bw/2}" y="${H-8}" text-anchor="middle">${hh(b.t)}시</text>`;
+  });
+  const has=bars.filter(b=>b.mm!=null);
+  if(!has.length) g+=`<text class="empty" x="${(L+W-R)/2}" y="${y(max/2)}" text-anchor="middle">최근 24시간 우량계 기록이 없어요</text>`;
+  p.innerHTML=g;
+  const rs=document.getElementById("rsum");
+  const stale=rainLastT==null||Date.now()-rainLastT>STALE_MIN*60e3;
+  const md=t=>{const d=new Date(t+KST);return `${d.getUTCMonth()+1}/${d.getUTCDate()} ${hm(t)}`;};
+  const ageTxt=stale?(rainLastT?` · <b class="age">우량계 수신 끊김 (마지막 ${md(rainLastT)})</b>`:` · <b class="age">우량계 연결 안 됨</b>`):"";
+  rs.className="rsum"+(stale?" bad":"");
+  if(!has.length){rs.innerHTML=`24시간 기록 없음${ageTxt}`;return;}
+  const tot=has.reduce((a,b)=>a+b.mm,0), mx=has.reduce((a,b)=>b.mm>a.mm?b:a), wet=has.filter(b=>b.mm>0).length;
+  rs.innerHTML=tot>0
+    ? `24시간 합계 <b class="num">${f1(tot)} mm</b> · 최대 <b class="num">${f1(mx.mm)} mm/h</b> (${hh(mx.t)}시) · 비 온 시간 <b class="num">${wet}시간</b>${ageTxt}`
+    : `최근 24시간 비 없음 (0.0 mm)${ageTxt}`;
+}
+
 function drawForecast(list){
   const now=Date.now(), rows=list.slice(0,12).map((r,k)=>{
     const t=Date.parse(r.fcst_at), snow=[3,7].includes(r.pty);
@@ -414,10 +483,12 @@ function drawForecast(list){
 
 async function refresh(){
   const hour0=new Date(Math.floor(Date.now()/3600e3)*3600e3).toISOString();
-  const [rainR,windR,fcR]=await Promise.allSettled([
+  const r24from=new Date(Math.floor(Date.now()/3600e3)*3600e3-23*3600e3).toISOString();
+  const [rainR,windR,fcR,r24R]=await Promise.allSettled([
     api("rain_readings?select=ts,hour_mm&order=ts.desc&limit=1"),
     api("crane_wind?select=current_speed,raw_ts,fetched_at&sim=eq.false&order=fetched_at.desc&limit=80"),
     api(`forecast_hourly?select=*&fcst_at=gte.${hour0}&order=fcst_at&limit=12`),
+    rpc("rain_hourly",{p_from:r24from,p_to:new Date().toISOString()}),
   ]);
   const now=Date.now();
   // 강우: 현재 시간 누적 강우량
@@ -436,6 +507,9 @@ async function refresh(){
   setKpi("kAvg",wAvg,20,[[10,"--wn"],[15,"--st"]],lvl(wAvg,10,15.01));
   setKpi("kRain",rain,4,[[1,"--wn"],[2,"--wn"],[3,"--st"]],rain>=3?"st":rain>=1?"wn":"ok");
   drawPlot();
+  rainLastT=rainT;
+  if(r24R.status==="fulfilled") rainHrs=r24R.value.map(d=>({t:Date.parse(d.bucket),mm:+d.mm||0}));
+  drawRain24();
   if(fcR.status==="fulfilled") drawForecast(fcR.value);
 
   const parts=[];
@@ -444,7 +518,7 @@ async function refresh(){
   const live=document.getElementById("live"); live.className="live"+(rainStale?" bad":"");
   document.getElementById("livetxt").innerHTML=`<span class="lp">마지막 수신 </span><b class="num">${parts.join(" · ")}</b>`;
 }
-let rt;addEventListener("resize",()=>{clearTimeout(rt);rt=setTimeout(drawPlot,150)});
+let rt;addEventListener("resize",()=>{clearTimeout(rt);rt=setTimeout(()=>{drawPlot();drawRain24();},150)});
 refresh(); setInterval(refresh,60e3);
 /* 현재 값 타일을 누르면 기록 화면으로 이동 */
 (function(){
